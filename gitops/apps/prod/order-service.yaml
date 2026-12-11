@@ -1,0 +1,43 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: order-service
+  namespace: prod
+spec:
+  interval: 10m0s
+  timeout: 5m0s
+  dependsOn:
+    - name: order-db
+  chart:
+    spec:
+      chart: ./gitops/charts/springboot-services
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+      reconcileStrategy: Revision
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      repository: ghcr.io/niethim/order-platform-k8s/order-service
+      digest: sha256:0000000000000000000000000000000000000000000000000000000000000000   # managed by CI (promote job)
+    appEnv: prod
+    appVersion: "00000000"   # managed by CI (promote job): git SHA of the build
+    networkPolicy:
+      enabled: true
+    envFromSecrets:
+      - order-db-secret
+    env:
+      DB_HOST: order-db
+      DB_PORT: "5432"
+      KAFKA_BOOTSTRAP_SERVERS: order-platform-kafka-kafka-bootstrap.kafka.svc.cluster.local:9092
+      KAFKA_LISTENER_CONCURRENCY: "1"
+      FAULT_ERROR_RATE: "0"
+      FAULT_CONSUMER_DELAY_MS: "0"

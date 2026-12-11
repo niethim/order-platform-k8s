@@ -1,0 +1,64 @@
+name: Promote Staging
+
+on:
+  workflow_call:
+    inputs:
+      edge_gateway_digest:
+        type: string
+        required: false
+        default: ''
+      edge_gateway_image:
+        type: string
+        required: false
+        default: ''
+      order_service_digest:
+        type: string
+        required: false
+        default: ''
+      order_service_image:
+        type: string
+        required: false
+        default: ''
+      inventory_service_digest:
+        type: string
+        required: false
+        default: ''
+      inventory_service_image:
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  promote-staging:
+    name: Promote digests to gitops/apps/staging
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITOPS_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Ensure yq is installed
+        run: |
+          if ! command -v yq >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64" -o /usr/local/bin/yq
+            chmod +x /usr/local/bin/yq
+          fi
+          yq --version
+
+      - name: Update staging manifests
+        env:
+          EDGE_GATEWAY_DIGEST: ${{ inputs.edge_gateway_digest }}
+          EDGE_GATEWAY_IMAGE: ${{ inputs.edge_gateway_image }}
+          ORDER_SERVICE_DIGEST: ${{ inputs.order_service_digest }}
+          ORDER_SERVICE_IMAGE: ${{ inputs.order_service_image }}
+          INVENTORY_SERVICE_DIGEST: ${{ inputs.inventory_service_digest }}
+          INVENTORY_SERVICE_IMAGE: ${{ inputs.inventory_service_image }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+        run: sh ci/scripts/promote.sh staging

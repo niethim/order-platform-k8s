@@ -1,0 +1,106 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: fluent-bit
+  namespace: monitoring
+spec:
+  interval: 30m0s
+  timeout: 5m0s
+  dependsOn:
+    - name: loki
+  chart:
+    spec:
+      chart: fluent-bit
+      version: "0.58.3"
+      sourceRef:
+        kind: HelmRepository
+        name: fluent
+        namespace: monitoring
+      interval: 1h0m0s
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+    luaScripts:
+      labels.lua: |
+        function add_labels(tag, timestamp, record)
+          local level = "unknown"
+          local body = record["body"]
+          if type(body) == "table" then
+            local log = body["log"]
+            if type(log) == "table" and log["level"] ~= nil then
+              level = log["level"]
+            elseif body["log.level"] ~= nil then
+              level = body["log.level"]
+            elseif body["level"] ~= nil then
+              level = body["level"]
+            end
+          end
+          record["level"] = string.upper(tostring(level))
+
+          local app = "unknown"
+          local k8s = record["kubernetes"]
+          if type(k8s) == "table" then
+            local labels = k8s["labels"]
+            if type(labels) == "table" and labels["app.kubernetes.io/name"] ~= nil then
+              app = labels["app.kubernetes.io/name"]
+            elseif type(labels) == "table" and labels["app"] ~= nil then
+              app = labels["app"]
+            elseif k8s["container_name"] ~= nil then
+              app = k8s["container_name"]
+            end
+          end
+          record["app"] = app
+          return 2, timestamp, record
+        end
+
+    config:
+      inputs: |
+        [INPUT]
+            Name tail
+            Path /var/log/containers/*_staging_*.log,/var/log/containers/*_prod_*.log,/var/log/containers/*_kafka_*.log
+            multiline.parser cri, docker
+            Tag kube.*
+            Mem_Buf_Limit 10MB
+            Skip_Long_Lines On
+            DB /var/log/flb_kube.db
+
+      filters: |
+        [FILTER]
+            Name kubernetes
+            Match kube.*
+            Merge_Log On
+            Merge_Log_Key body
+            Keep_Log Off
+            Labels On
+            Annotations Off
+            K8S-Logging.Parser On
+            K8S-Logging.Exclude On
+
+        [FILTER]
+            Name lua
+            Match kube.*
+            script /fluent-bit/scripts/labels.lua
+            call add_labels
+
+      outputs: |
+        [OUTPUT]
+            Name loki
+            Match kube.*
+            Host loki.monitoring.svc.cluster.local
+            Port 3100
+            labels namespace=$kubernetes['namespace_name'], app=$app, level=$level
+            remove_keys app, level
+            line_format json
+            auto_kubernetes_labels off
+            Retry_Limit 5

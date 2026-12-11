@@ -1,0 +1,18 @@
+# Maven / Java
+**/target/
+.m2/
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Secrets & local env
+gitops/bootstrap/.env
+.env
+*.agekey
+
+# Scratch
+/tmp/

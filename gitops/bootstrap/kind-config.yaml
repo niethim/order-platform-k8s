@@ -1,0 +1,13 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # edge-gateway - staging (NodePort 30080 -> http://localhost:30080)
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
+      # edge-gateway - prod (NodePort 30081 -> http://localhost:30081)
+      - containerPort: 30081
+        hostPort: 30081
+        protocol: TCP

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: springboot-services
+description: Shared chart for the Spring Boot services (edge-gateway, order-service, inventory-service); each one is a HelmRelease with its own values
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

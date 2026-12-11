@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-platform-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  order-platform.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "reqps" } },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "id": 1,
+          "targets": [
+            {
+              "expr": "sum by (namespace, service) (rate(http_server_requests_seconds_count{namespace=~\"$namespace\", uri!~\"/actuator.*\"}[1m]))",
+              "legendFormat": "{{namespace}}/{{service}}"
+            }
+          ],
+          "title": "HTTP Request Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "percentunit" } },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum by (namespace, service) (rate(http_server_requests_seconds_count{namespace=~\"$namespace\", uri!~\"/actuator.*\", status=~\"5..\"}[5m])) / sum by (namespace, service) (rate(http_server_requests_seconds_count{namespace=~\"$namespace\", uri!~\"/actuator.*\"}[5m]))",
+              "legendFormat": "{{namespace}}/{{service}} 5xx"
+            }
+          ],
+          "title": "HTTP 5xx Error Ratio",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "s" } },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "id": 3,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (namespace, service, le) (rate(http_server_requests_seconds_bucket{namespace=~\"$namespace\", uri!~\"/actuator.*\"}[5m])))",
+              "legendFormat": "{{namespace}}/{{service}} p95"
+            }
+          ],
+          "title": "HTTP Latency p95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" } },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "id": 4,
+          "targets": [
+            {
+              "expr": "sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~\"(staging|prod)\\\\..*\"})",
+              "legendFormat": "{{consumergroup}} ({{topic}})"
+            }
+          ],
+          "title": "Kafka Consumer Group Lag",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" } },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "id": 5,
+          "targets": [
+            {
+              "expr": "sum by (namespace, service) (outbox_pending_events{namespace=~\"$namespace\"})",
+              "legendFormat": "{{namespace}}/{{service}}"
+            }
+          ],
+          "title": "Transactional Outbox Backlog",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "bytes" } },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "id": 6,
+          "targets": [
+            {
+              "expr": "sum by (namespace, service) (jvm_memory_used_bytes{namespace=~\"$namespace\", area=\"heap\"})",
+              "legendFormat": "{{namespace}}/{{service}}"
+            }
+          ],
+          "title": "JVM Heap Used",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 39,
+      "tags": ["order-platform", "slo", "kafka"],
+      "templating": {
+        "list": [
+          {
+            "current": { "selected": true, "text": "staging", "value": "staging" },
+            "name": "namespace",
+            "options": [
+              { "selected": true, "text": "staging", "value": "staging" },
+              { "selected": false, "text": "prod", "value": "prod" }
+            ],
+            "query": "staging,prod",
+            "type": "custom"
+          }
+        ]
+      },
+      "time": { "from": "now-30m", "to": "now" },
+      "title": "Order Platform Overview",
+      "uid": "order-platform-overview",
+      "version": 1
+    }

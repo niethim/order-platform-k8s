@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'gitops/**'
+      - 'docs/**'
+  # GitHub Actions disallows paths-ignore alongside tags in on.push;
+  # branch pushes filter changed paths via dorny/paths-filter and [skip ci].
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    outputs:
+      edge_gateway: ${{ steps.filter.outputs.edge_gateway }}
+      order_service: ${{ steps.filter.outputs.order_service }}
+      inventory_service: ${{ steps.filter.outputs.inventory_service }}
+      any_changed: ${{ steps.filter.outputs.edge_gateway == 'true' || steps.filter.outputs.order_service == 'true' || steps.filter.outputs.inventory_service == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            edge_gateway:
+              - 'services/edge_gateway/**'
+              - '.github/**'
+              - 'ci/**'
+            order_service:
+              - 'services/order_service/**'
+              - '.github/**'
+              - 'ci/**'
+            inventory_service:
+              - 'services/inventory_service/**'
+              - '.github/**'
+              - 'ci/**'
+
+  edge-gateway:
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.edge_gateway == 'true'
+    uses: ./.github/workflows/service.yml
+    with:
+      service_name: edge-gateway
+      service_dir: services/edge_gateway
+    secrets: inherit
+
+  order-service:
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.order_service == 'true'
+    uses: ./.github/workflows/service.yml
+    with:
+      service_name: order-service
+      service_dir: services/order_service
+    secrets: inherit
+
+  inventory-service:
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.inventory_service == 'true'
+    uses: ./.github/workflows/service.yml
+    with:
+      service_name: inventory-service
+      service_dir: services/inventory_service
+    secrets: inherit
+
+  promote-staging:
+    needs: [changes, edge-gateway, order-service, inventory-service]
+    if: |
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      needs.changes.outputs.any_changed == 'true' &&
+      (needs.edge-gateway.result == 'success' || needs.edge-gateway.result == 'skipped') &&
+      (needs.order-service.result == 'success' || needs.order-service.result == 'skipped') &&
+      (needs.inventory-service.result == 'success' || needs.inventory-service.result == 'skipped')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote-staging.yml
+    with:
+      edge_gateway_digest: ${{ needs.edge-gateway.outputs.digest }}
+      edge_gateway_image: ${{ needs.edge-gateway.outputs.image }}
+      order_service_digest: ${{ needs.order-service.outputs.digest }}
+      order_service_image: ${{ needs.order-service.outputs.image }}
+      inventory_service_digest: ${{ needs.inventory-service.outputs.digest }}
+      inventory_service_image: ${{ needs.inventory-service.outputs.image }}
+    secrets: inherit
+
+  promote-prod:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote-prod.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

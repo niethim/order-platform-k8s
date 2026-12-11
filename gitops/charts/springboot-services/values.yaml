@@ -1,0 +1,108 @@
+# One release = one service. The release name is the service name
+# (edge-gateway, order-service, inventory-service).
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  # Required, e.g. ghcr.io/niethim/order-platform-k8s/order-service
+  repository: ""
+  # sha256:... Written by the CI promote job.
+  digest: ""
+  # Fallback for debugging only; ignored when digest is set. Never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Pull secret created by gitops/bootstrap/bootstrap.sh
+imagePullSecrets:
+  - name: ghcr-registry
+
+# Required: "staging" or "prod". Becomes APP_ENV, the prefix of Kafka topics and consumer groups.
+appEnv: ""
+# Git SHA of the deployed build. Becomes APP_VERSION.
+appVersion: "unknown"
+
+# Container (and Service target) port. Actuator shares it with the API.
+port: 8080
+
+# Plain environment variables, stored in a ConfigMap.
+env: {}
+
+# Secrets injected whole as environment variables (envFrom), in this order.
+envFromSecrets: []
+
+# OTLP traces go straight from the OTel Java agent to Tempo.
+otel:
+  endpoint: http://tempo.monitoring.svc.cluster.local:4318
+  protocol: http/protobuf
+
+service:
+  type: ClusterIP
+  port: 8080
+  # Only when type is NodePort (kind maps 30080 -> staging, 30081 -> prod)
+  nodePort: null
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  path: /actuator/prometheus
+
+# NetworkPolicy isolates backend services on port 8080 to edge-gateway + monitoring.
+networkPolicy:
+  enabled: false
+  allowedServices:
+    - edge-gateway
+  monitoringNamespace: monitoring
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi
+
+startupProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  periodSeconds: 5
+  failureThreshold: 36
+livenessProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /actuator/health/readiness
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+tmpSizeLimit: 256Mi
+
+# Matches graceful shutdown (server.shutdown=graceful, 30s phase timeout)
+terminationGracePeriodSeconds: 40
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

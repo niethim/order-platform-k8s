@@ -1,0 +1,46 @@
+name: Promote Prod
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
+        default: 'manual'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag label recorded in commit message
+        required: false
+        default: 'manual'
+
+jobs:
+  promote-prod:
+    name: Promote staging digests to gitops/apps/prod
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITOPS_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Ensure yq is installed
+        run: |
+          if ! command -v yq >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64" -o /usr/local/bin/yq
+            chmod +x /usr/local/bin/yq
+          fi
+          yq --version
+
+      - name: Copy staging digests to prod manifests
+        env:
+          PROMOTE_TAG: ${{ inputs.tag || github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+        run: sh ci/scripts/promote.sh prod

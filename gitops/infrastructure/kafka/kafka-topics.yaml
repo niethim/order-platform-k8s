@@ -1,0 +1,111 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: staging-order-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: staging.order-events.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: staging-order-events-dlt
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: staging.order-events.v1.dlt
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000 # 7 days: time to inspect poison messages
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: staging-inventory-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: staging.inventory-events.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: staging-inventory-events-dlt
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: staging.inventory-events.v1.dlt
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: prod-order-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: prod.order-events.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: prod-order-events-dlt
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: prod.order-events.v1.dlt
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: prod-inventory-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: prod.inventory-events.v1
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: prod-inventory-events-dlt
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: order-platform-kafka
+spec:
+  topicName: prod.inventory-events.v1.dlt
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

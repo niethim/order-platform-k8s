@@ -1,0 +1,41 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: edge-gateway
+  namespace: staging
+spec:
+  interval: 10m0s
+  timeout: 5m0s
+  chart:
+    spec:
+      chart: ./gitops/charts/springboot-services
+      sourceRef:
+        kind: GitRepository
+        name: flux-system
+        namespace: flux-system
+      reconcileStrategy: Revision
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  values:
+    image:
+      repository: ghcr.io/niethim/order-platform-k8s/edge-gateway
+      digest: sha256:0000000000000000000000000000000000000000000000000000000000000000   # managed by CI (promote job)
+    appEnv: staging
+    appVersion: "00000000"   # managed by CI (promote job): git SHA of the build
+    service:
+      type: NodePort
+      nodePort: 30080
+    envFromSecrets:
+      - jwt-secret
+    env:
+      ORDER_SERVICE_URL: http://order-service:8080
+      INVENTORY_SERVICE_URL: http://inventory-service:8080
+      GATEWAY_CONNECT_TIMEOUT_MS: "2000"
+      GATEWAY_RESPONSE_TIMEOUT_MS: "10000"
+      FAULT_ERROR_RATE: "0"

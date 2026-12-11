@@ -1,0 +1,73 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: order-platform
+  namespace: monitoring
+spec:
+  groups:
+    - name: order-platform.http
+      rules:
+        - alert: HighErrorRate
+          expr: |
+            (
+              sum by (namespace, service) (rate(http_server_requests_seconds_count{namespace=~"staging|prod", uri!~"/actuator.*", status=~"5.."}[5m]))
+              /
+              sum by (namespace, service) (rate(http_server_requests_seconds_count{namespace=~"staging|prod", uri!~"/actuator.*"}[5m]))
+            ) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: {{ $value | humanizePercentage }} of requests return 5xx"
+            description: "More than 5% of HTTP requests failed with 5xx over the last 5 minutes."
+            runbook_url: "https://github.com/niethim/order-platform-k8s/blob/main/docs/runbook-rollback.md"
+
+        - alert: HighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (namespace, service, le) (rate(http_server_requests_seconds_bucket{namespace=~"staging|prod", uri!~"/actuator.*"}[5m]))
+            ) > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: p95 latency {{ $value | humanizeDuration }}"
+            description: "95th percentile HTTP latency has been above 1s for 5 minutes."
+            runbook_url: "https://github.com/niethim/order-platform-k8s/blob/main/docs/runbook-rollback.md"
+
+    - name: order-platform.kafka
+      rules:
+        - alert: KafkaConsumerLagHigh
+          expr: |
+            sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"(staging|prod)\\..*"}) > 50
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on {{ $labels.topic }}"
+            description: "Lag above 50 messages for 2 minutes: the consumer is slow or stopped."
+            runbook_url: "https://github.com/niethim/order-platform-k8s/blob/main/docs/runbook-rollback.md"
+
+        - alert: KafkaDLTMessages
+          expr: |
+            sum by (topic) (increase(kafka_topic_partition_current_offset{topic=~"(staging|prod)\\..*\\.dlt"}[5m])) > 0
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} new message(s) in dead-letter topic {{ $labels.topic }}"
+            description: "Messages failed after all retries and were moved to the DLT."
+            runbook_url: "https://github.com/niethim/order-platform-k8s/blob/main/docs/runbook-rollback.md"
+
+    - name: order-platform.outbox
+      rules:
+        - alert: OutboxBacklogHigh
+          expr: |
+            sum by (namespace, service) (outbox_pending_events{namespace=~"staging|prod"}) > 100
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }} has {{ $value }} unpublished outbox events"
+            description: "Transactional outbox backlog exceeded 100 events for 2 minutes (Kafka unreachable or poller stalled)."
+            runbook_url: "https://github.com/niethim/order-platform-k8s/blob/main/docs/runbook-rollback.md"
